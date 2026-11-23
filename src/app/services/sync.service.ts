@@ -147,9 +147,14 @@ export class SyncService {
         if (res.data && res.data.success) {
           // Actualizar estado local a sincronizado
           const localPhotos = await this.storageService.getPhotos(userId);
-          const photo = localPhotos.find((p: any) => p.localId === localId);
+          const photo = localPhotos.find((p: any) => p.localId === localId || p.id === localId);
           if (photo) {
             photo.syncStatus = 'synced';
+            if (res.data.url) {
+              photo.url = res.data.url;
+              photo.file_path = res.data.url;
+              photo.image_path = res.data.url;
+            }
             await this.storageService.savePhotos(userId, localPhotos);
           }
           return true;

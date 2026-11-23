@@ -5,6 +5,7 @@ import { addIcons } from 'ionicons';
 import { cloudOfflineOutline } from 'ionicons/icons';
 import { NetworkService } from './services/network.service';
 import { SyncService } from './services/sync.service';
+import { MotionService } from './services/motion.service';
 
 @Component({
   selector: 'app-root',
@@ -15,6 +16,7 @@ import { SyncService } from './services/sync.service';
 export class AppComponent {
   public networkService = inject(NetworkService);
   private syncService = inject(SyncService);
+  private motionService = inject(MotionService);
 
   constructor() {
     addIcons({ cloudOfflineOutline });

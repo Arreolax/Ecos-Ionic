@@ -140,6 +140,7 @@ export class CameraPage {
         resultType: CameraResultType.Uri,
         source: source,
         quality: 90,
+        saveToGallery: source === CameraSource.Camera,
       });
 
       if (photo) {
@@ -198,7 +199,9 @@ export class CameraPage {
         photo,
         this.title.trim(),
         this.description.trim(),
-        this.selectedFolderId
+        this.selectedFolderId,
+        this.latitude,
+        this.longitude
       );
 
       this.discardPhoto();

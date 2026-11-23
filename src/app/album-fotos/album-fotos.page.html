@@ -36,7 +36,7 @@
   <ion-grid class="photos-grid">
     <ion-row>
       @for (photo of folderPhotos(); track photo.id ?? photo.file_name) {
-      <ion-col size="4" size-md="3" size-lg="2">
+      <ion-col size="6" size-sm="4" size-md="3" size-lg="2">
         <div class="photo-card" (click)="showActionSheet(photo)">
           <div class="image-wrapper">
             <img
@@ -56,32 +56,36 @@
             </button>
           </div>
 
-          <div class="photo-header-row">
-            @if (photo.title) {
-            <div class="photo-info">
-              <span class="photo-label">Título:</span>
-              <span class="photo-title">{{ photo.title }}</span>
+          <div class="card-body">
+            <div class="photo-header-row">
+              @if (photo.title) {
+              <div class="photo-info main-info">
+                <span class="photo-label">Título</span>
+                <span class="photo-title">{{ photo.title }}</span>
+              </div>
+              }
+              @if (photo.created_at) {
+              <div class="photo-info side-info">
+                <span class="photo-label">Guardada</span>
+                <span class="date-info">{{ photo.created_at }}</span>
+              </div>
+              }
             </div>
-            } @if (photo.created_at) {
-            <div class="photo-info">
-              <span class="photo-label">Guardada:</span>
-              <span class="date-info">{{ photo.created_at }}</span>
-            </div>
-            }
-          </div>
 
-          <div class="photo-header-row">
-            @if (photo.description) {
-            <div class="photo-info">
-              <span class="photo-label">Descripción:</span>
-              <span class="photo-description">{{ photo.description }}</span>
+            <div class="photo-header-row">
+              @if (photo.description) {
+              <div class="photo-info main-info">
+                <span class="photo-label">Descripción</span>
+                <span class="photo-description">{{ photo.description }}</span>
+              </div>
+              }
+              @if (showFolderName(photo.folder_id)) {
+              <div class="photo-info side-info">
+                <span class="photo-label">Carpeta</span>
+                <span class="date-info">{{ photo.folder_name }}</span>
+              </div>
+              }
             </div>
-            } @if (showFolderName(photo.folder_id)) {
-            <div class="photo-info">
-              <span class="photo-label">Carpeta:</span>
-              <span class="date-info">{{ photo.folder_name }}</span>
-            </div>
-            }
           </div>
         </div>
       </ion-col>

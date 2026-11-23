@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from "@angular/core";
+import { Component, OnInit, ChangeDetectorRef, inject } from "@angular/core";
 import { CameraSource } from '@capacitor/camera';
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
@@ -24,6 +24,7 @@ import {
   IonChip,
   ViewWillEnter,
   IonFooter,
+  IonToggle,
 } from "@ionic/angular";
 import { addIcons } from "ionicons";
 import {
@@ -46,7 +47,8 @@ import {
   serverOutline,
   globeOutline,
   cameraOutline,
-  camera, imageOutline
+  camera, imageOutline,
+  phonePortraitOutline,
 } from "ionicons/icons";
 
 import { AuthService } from "../services/auth.service";
@@ -54,6 +56,7 @@ import { PhotoService } from "../services/photo.service";
 import { NotesService } from "../services/notes.service";
 import { LoadingService } from "../services/loading.service";
 import { ToastService } from "../services/toast.service";
+import { MotionService } from "../services/motion.service";
 import { Preferences } from "@capacitor/preferences";
 
 @Component({
@@ -82,6 +85,7 @@ import { Preferences } from "@capacitor/preferences";
     RouterLink,
     IonChip,
     IonFooter,
+    IonToggle,
   ],
 })
 export class PerfilPage implements OnInit, ViewWillEnter {
@@ -111,6 +115,7 @@ export class PerfilPage implements OnInit, ViewWillEnter {
   selectedPhotoBlob: Blob | null = null;
 
   isPhotoSourceModalOpen: boolean = false;
+  public motionService = inject(MotionService);
 
   constructor(
     public authService: AuthService,
@@ -142,7 +147,8 @@ export class PerfilPage implements OnInit, ViewWillEnter {
       serverOutline,
       globeOutline,
       cameraOutline,
-      camera, imageOutline
+      camera, imageOutline,
+      phonePortraitOutline,
     });
   }
 
@@ -154,6 +160,11 @@ export class PerfilPage implements OnInit, ViewWillEnter {
   ionViewWillEnter() {
     this.loadStats();
     this.loadServerConfig();
+  }
+
+  onToggleShake(event: any) {
+    const isChecked = event.detail.checked;
+    this.motionService.setShakeEnabled(isChecked);
   }
 
   // Cargar la configuración de IP y puerto guardada

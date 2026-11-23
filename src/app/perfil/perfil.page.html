@@ -118,6 +118,51 @@
       </ion-list>
     </ion-card>
 
+    <!-- SECCIÓN: Sensores y Gestos -->
+    <h3
+      class="ion-padding-start"
+      style="
+        color: var(--ion-color-dark);
+        font-size: 1.1rem;
+        margin-top: 20px;
+        font-weight: bold;
+      "
+    >
+      Sensores y Gestos
+    </h3>
+    <ion-card class="info-card">
+      <ion-list lines="inset">
+        <ion-item>
+          <ion-icon
+            name="phone-portrait-outline"
+            color="primary"
+            slot="start"
+          ></ion-icon>
+          <ion-label>
+            <h3>Agitar para abrir cámara</h3>
+            <p>Al agitar el teléfono se abrirá la cámara</p>
+          </ion-label>
+          <ion-toggle
+            slot="end"
+            [checked]="motionService.isShakeEnabled()"
+            (ionChange)="onToggleShake($event)"
+          ></ion-toggle>
+        </ion-item>
+      </ion-list>
+      <div class="ion-padding-horizontal ion-padding-bottom">
+        <ion-button
+          fill="clear"
+          size="small"
+          expand="block"
+          color="medium"
+          (click)="motionService.triggerShakeAction()"
+        >
+          <ion-icon slot="start" name="camera-outline"></ion-icon>
+          Probar apertura de cámara
+        </ion-button>
+      </div>
+    </ion-card>
+
     <!-- NUEVA SECCIÓN: Configuración del Servidor -->
     <h3
       class="ion-padding-start"
