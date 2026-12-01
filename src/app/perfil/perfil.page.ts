@@ -57,6 +57,7 @@ import { NotesService } from "../services/notes.service";
 import { LoadingService } from "../services/loading.service";
 import { ToastService } from "../services/toast.service";
 import { MotionService } from "../services/motion.service";
+import { normalizeServerBaseUrl } from "../services/url.helper";
 import { Preferences } from "@capacitor/preferences";
 
 @Component({
@@ -171,20 +172,26 @@ export class PerfilPage implements OnInit, ViewWillEnter {
   async loadServerConfig() {
     const { value } = await Preferences.get({ key: "serverConfig" });
     if (value) {
-      this.serverConfig = JSON.parse(value);
-      this.cdr.detectChanges();
+      try {
+        this.serverConfig = JSON.parse(value);
+        this.cdr.detectChanges();
+      } catch {
+        // Ignorar configuración JSON corrupta
+      }
     }
   }
 
   // Guardar la nueva IP y puerto
   async saveServerConfig() {
-    if (!this.serverConfig.ip.trim()) {
+    if (!this.serverConfig.ip || !this.serverConfig.ip.trim()) {
       await this.showToast(
         "La IP del servidor no puede estar vacía.",
         "warning",
       );
       return;
     }
+
+    this.serverConfig.ip = this.serverConfig.ip.trim();
 
     this.isSavingConfig = true;
     this.cdr.detectChanges();
@@ -291,10 +298,9 @@ closePhotoSourceModal() {
   // Función para obtener la URL de la foto de perfil en la vista principal
   getProfilePhotoUrl(user: any): string | null {
     if (user && user.profile_photo_path) {
-      const ip = this.serverConfig?.ip || 'localhost';
-      const port = '80';
-      // Retorna la ruta completa concatenando tu backend
-      return `http://${ip}:${port}/ecos-ionic/${user.profile_photo_path}`;
+      const baseUrl = normalizeServerBaseUrl(this.serverConfig?.ip, this.serverConfig?.port);
+      const cleanPath = String(user.profile_photo_path).replace(/^\/+/, '');
+      return `${baseUrl}/${cleanPath}`;
     }
     return null;
   }

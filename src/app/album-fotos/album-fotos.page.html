@@ -46,6 +46,15 @@
             />
             <button
               type="button"
+              class="share-card-btn"
+              [class.disabled]="!networkService.isOnline()"
+              (click)="onQuickShare(photo, $event)"
+              [title]="networkService.isOnline() ? 'Compartir a otras apps' : 'Compartir no disponible sin internet'"
+            >
+              <ion-icon name="share-social-outline"></ion-icon>
+            </button>
+            <button
+              type="button"
               class="favorite-btn"
               [class.active]="photo.isFavorite"
               (click)="toggleFavorite(photo, $event)"

@@ -8,6 +8,7 @@ import { AuthService } from './auth.service';
 import { NetworkService } from './network.service';
 import { StorageService } from './storage.service';
 import { LocationService } from './location.service';
+import { normalizeServerBaseUrl } from './url.helper';
 
 const AXIOS_TIMEOUT_MS = 15_000;
 
@@ -74,19 +75,17 @@ export class PhotoService {
   }
 
   /**
-   * Resuelve dinámicamente la URL base del servidor desde Preferences
+   * Resuelve dinámicamente la URL base del servidor desde Preferences de forma saneada
    */
   private async getBaseUrl(): Promise<string> {
     const { value } = await Preferences.get({ key: 'serverConfig' });
     if (value) {
       try {
         const config = JSON.parse(value);
-        const ip = config.ip || 'localhost';
-        const port = config.port || '80';
-        return `http://${ip}:${port}/ecos-ionic`;
+        return normalizeServerBaseUrl(config.ip, config.port);
       } catch (_) {}
     }
-    return 'http://localhost/ecos-ionic';
+    return normalizeServerBaseUrl();
   }
 
   /**
@@ -164,7 +163,7 @@ export class PhotoService {
             const rawPath = item.file_path || item.image_path || '';
             const fullWebviewPath = rawPath.startsWith('http')
               ? rawPath
-              : `${baseUrl}/${rawPath}`;
+              : `${baseUrl}/${rawPath.replace(/^\/+/, '')}`;
 
             return {
               id: item.id,
@@ -285,6 +284,12 @@ export class PhotoService {
         formData.append('title', title.trim());
         formData.append('description', description.trim());
         formData.append('folder_id', String(folderId ?? 3));
+        if (latitude !== undefined && latitude !== null) {
+          formData.append('latitude', String(latitude));
+        }
+        if (longitude !== undefined && longitude !== null) {
+          formData.append('longitude', String(longitude));
+        }
 
         const response = await axios.post<{ success: boolean; message: string; url?: string }>(
           `${baseUrl}/upload_photo.php`,
@@ -410,6 +415,8 @@ export class PhotoService {
         folderId: folderId ?? 3,
         userId,
         localId,
+        latitude: latitude ?? null,
+        longitude: longitude ?? null,
       },
     });
 
@@ -671,7 +678,7 @@ export class PhotoService {
       !webviewPath.startsWith('capacitor:')
     ) {
       if (baseUrl) {
-        webviewPath = `${baseUrl}/${webviewPath}`;
+        webviewPath = `${baseUrl}/${webviewPath.replace(/^\/+/, '')}`;
       }
     }
 

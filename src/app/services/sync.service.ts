@@ -5,6 +5,7 @@ import { Preferences } from '@capacitor/preferences';
 import { StorageService, PendingAction } from './storage.service';
 import { NetworkService } from './network.service';
 import { ToastService } from './toast.service';
+import { normalizeServerBaseUrl } from './url.helper';
 
 @Injectable({
   providedIn: 'root',
@@ -34,12 +35,12 @@ export class SyncService {
   private async getBaseUrl(): Promise<string> {
     const { value } = await Preferences.get({ key: 'serverConfig' });
     if (value) {
-      const config = JSON.parse(value);
-      const ip = config.ip || 'localhost';
-      const port = '80';
-      return `http://${ip}:${port}/ecos-ionic`;
+      try {
+        const config = JSON.parse(value);
+        return normalizeServerBaseUrl(config.ip, config.port);
+      } catch (_) {}
     }
-    return 'http://localhost/ecos-ionic';
+    return normalizeServerBaseUrl();
   }
 
   public async syncPendingActions(): Promise<void> {
@@ -132,7 +133,7 @@ export class SyncService {
       }
 
       case 'UPLOAD_PHOTO': {
-        const { base64Data, fileName, title, description, folderId, userId, localId } = action.payload;
+        const { base64Data, fileName, title, description, folderId, userId, localId, latitude, longitude } = action.payload;
         if (!base64Data) return true; // Si no hay datos, descartar
 
         const blob = this.b64toBlob(base64Data, 'image/jpeg');
@@ -142,6 +143,12 @@ export class SyncService {
         formData.append('title', title);
         formData.append('description', description);
         formData.append('folder_id', String(folderId));
+        if (latitude !== undefined && latitude !== null) {
+          formData.append('latitude', String(latitude));
+        }
+        if (longitude !== undefined && longitude !== null) {
+          formData.append('longitude', String(longitude));
+        }
 
         const res = await axios.post(`${baseUrl}/upload_photo.php`, formData, { timeout: 30_000 });
         if (res.data && res.data.success) {

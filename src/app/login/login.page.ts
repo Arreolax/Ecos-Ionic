@@ -63,7 +63,11 @@ export class LoginPage implements OnInit, AfterViewInit {
   async ngOnInit() {
     const { value } = await Preferences.get({ key: 'serverConfig' });
     if (value) {
-      this.serverConfig = JSON.parse(value); // Recupera el JSON
+      try {
+        this.serverConfig = JSON.parse(value);
+      } catch {
+        // Ignorar configuración JSON corrupta
+      }
     }
   }
 

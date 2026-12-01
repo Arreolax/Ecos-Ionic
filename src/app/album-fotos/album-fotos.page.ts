@@ -39,12 +39,19 @@ import {
   heart,
   heartOutline,
   pencil,
+  shareSocialOutline,
+  shareSocial,
+  globeOutline,
 } from "ionicons/icons";
 import type { UserPhoto, Folder } from "../services/photo.service";
 import { PhotoService } from "../services/photo.service";
 import { AuthService } from "../services/auth.service";
+import { NetworkService } from "../services/network.service";
 import { LoadingService } from "../services/loading.service";
 import { ToastService } from "../services/toast.service";
+import { Share } from "@capacitor/share";
+import { Filesystem, Directory } from "@capacitor/filesystem";
+import { Capacitor } from "@capacitor/core";
 
 @Component({
   selector: "app-album-fotos",
@@ -73,6 +80,7 @@ export class FolderPhotosPage implements OnInit, ViewWillEnter {
   private route = inject(ActivatedRoute);
   public photoService = inject(PhotoService);
   private authService = inject(AuthService);
+  public networkService = inject(NetworkService);
   private actionSheetController = inject(ActionSheetController);
   private alertCtrl = inject(AlertController);
   private loadingCtrl = inject(LoadingController);
@@ -117,7 +125,10 @@ export class FolderPhotosPage implements OnInit, ViewWillEnter {
       imagesOutline,
       heart,
       heartOutline,
-      pencil
+      pencil,
+      shareSocialOutline,
+      shareSocial,
+      globeOutline,
     });
   }
 
@@ -162,57 +173,301 @@ export class FolderPhotosPage implements OnInit, ViewWillEnter {
 
   async toggleFavorite(photo: UserPhoto, event: Event) {
     event.stopPropagation();
-    if (!photo.id || !photo.user_id || !photo.folder_id) return;
-
-    const previousState = photo.isFavorite;
-    
-    photo.isFavorite = !photo.isFavorite;
-
-    if ('favorite' in photo) {
-      (photo as any).favorite = photo.isFavorite;
-    }
-
-    this.localRefresh.update(v => v + 1);
+    if (!photo.id) return;
 
     try {
-      await this.photoService.updateFavorite(photo);
-      this.presentToast(photo.isFavorite ? 'Añadida a favoritos' : 'Eliminada de favoritos', 'success');
-      
-    } catch (error: any) {
-      photo.isFavorite = previousState;
-      if ('favorite' in photo) {
-        (photo as any).favorite = previousState;
-      }
+      const updated = await this.photoService.updateFavorite(photo);
       this.localRefresh.update(v => v + 1);
-      
+      this.presentToast(updated.isFavorite ? 'Añadida a favoritos' : 'Eliminada de favoritos', 'success');
+    } catch (error: any) {
+      this.localRefresh.update(v => v + 1);
       this.presentToast(error.message || 'Error al actualizar favorito.', 'danger');
     }
   }
 
   async showActionSheet(photo: UserPhoto) {
+    const isOnline = this.networkService.isOnline();
+
+    // Botones del menú de opciones
+    const buttons: any[] = [
+      {
+        text: isOnline ? "Compartir Imagen" : "Compartir Imagen (Sin Conexión)",
+        icon: "share-social-outline",
+        cssClass: isOnline ? undefined : "action-sheet-disabled-option",
+        handler: () => {
+          if (isOnline) {
+            this.sharePhoto(photo);
+            return true;
+          } else {
+            this.toastService.warning(
+              "Para compartir en otras aplicaciones necesitas conexión a internet.",
+              "bottom"
+            );
+            return false;
+          }
+        },
+      },
+      {
+        text: "Editar Datos",
+        icon: "pencil",
+        handler: () => {
+          setTimeout(() => {
+            this.openEditModal(photo);
+          }, 300);
+        },
+      },
+      {
+        text: "Eliminar Foto",
+        role: "destructive",
+        icon: "trash",
+        handler: () => this.confirmDeletePhoto(photo),
+      },
+      { text: "Cancelar", icon: "close", role: "cancel" },
+    ];
+
     const actionSheet = await this.actionSheetController.create({
       header: photo.title || "Opciones de Fotografía",
-      subHeader: photo.created_at ? `Fecha: ${photo.created_at}` : undefined,
+      subHeader: isOnline
+        ? (photo.created_at ? `Fecha: ${photo.created_at}` : undefined)
+        : "⚠️ Modo sin conexión: opción de compartir deshabilitada",
+      buttons,
+    });
+    await actionSheet.present();
+  }
+
+  /**
+   * Atajo de compartir directamente desde el botón en la tarjeta de la foto
+   */
+  async onQuickShare(photo: UserPhoto, event: Event) {
+    event.stopPropagation();
+    if (!this.networkService.isOnline()) {
+      await this.toastService.warning(
+        "Para compartir imágenes en otras aplicaciones necesitas conexión a internet.",
+        "bottom"
+      );
+      return;
+    }
+    await this.sharePhoto(photo);
+  }
+
+  /**
+   * Convierte un Blob binario a cadena base64
+   */
+  private blobToBase64(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  /**
+   * Comparte la imagen a otras aplicaciones (WhatsApp, Facebook, Instagram, etc.)
+   * En dispositivos móviles (Android/iOS) utiliza @capacitor/share adjuntando el archivo real
+   * para que WhatsApp y otras redes abran la imagen directamente y no solo un texto o URL.
+   */
+  async sharePhoto(photo: UserPhoto): Promise<void> {
+    if (!this.networkService.isOnline()) {
+      await this.toastService.warning(
+        "La opción de compartir requiere una conexión activa a internet.",
+        "bottom"
+      );
+      return;
+    }
+
+    const title = photo.title || "Recuerdo en Ecos";
+    const text = photo.description
+      ? `${title} - ${photo.description}`
+      : title;
+    const photoUrl = photo.url || photo.webviewPath || photo.file_path || "";
+
+    // 1. Obtener la URL compatible con CORS a través de get_file.php para evitar bloqueos del navegador
+    let corsSafeUrl = photoUrl;
+    if (photoUrl.includes("/uploads/")) {
+      const relative = photoUrl.substring(photoUrl.indexOf("uploads/"));
+      const originMatch = photoUrl.match(/^(https?:\/\/[^/]+(?:\/[^/]+)?)/);
+      if (originMatch) {
+        const base = originMatch[1].endsWith("/ecos-ionic")
+          ? originMatch[1]
+          : `${originMatch[1]}/ecos-ionic`;
+        corsSafeUrl = `${base}/get_file.php?file=${encodeURIComponent(relative)}`;
+      }
+    }
+
+    // 2. En dispositivos móviles nativos (Android / iOS):
+    // Usar @capacitor/share enviando el archivo binario nativo (file:// URI)
+    if (Capacitor.isNativePlatform()) {
+      let nativeFileUri: string | null = null;
+
+      // 2.1 Intentar localizar el archivo en el almacenamiento local permanente
+      if (photo.file_name) {
+        try {
+          const stat = await Filesystem.stat({
+            path: `photos/${photo.file_name}`,
+            directory: Directory.Data,
+          });
+          if (stat && stat.uri) {
+            nativeFileUri = stat.uri;
+          }
+        } catch (_) {
+          nativeFileUri = null;
+        }
+      }
+
+      // 2.2 Si no está en almacenamiento local, descargarlo y guardarlo en caché temporal
+      if (!nativeFileUri && (corsSafeUrl || photoUrl)) {
+        try {
+          await this.loadingService.show("Preparando imagen para compartir...");
+          const targetUrl = corsSafeUrl || photoUrl;
+          const response = await fetch(targetUrl);
+          if (response.ok) {
+            const blob = await response.blob();
+            const base64Data = await this.blobToBase64(blob);
+            const cleanBase64 = base64Data.includes(",") ? base64Data.split(",")[1] : base64Data;
+            const safeName = photo.file_name || `ecos_share_${Date.now()}.jpg`;
+
+            const savedFile = await Filesystem.writeFile({
+              path: `share_cache/${safeName}`,
+              data: cleanBase64,
+              directory: Directory.Cache,
+              recursive: true,
+            });
+            nativeFileUri = savedFile.uri;
+          }
+        } catch (downloadErr) {
+          console.warn("[Share] Error preparando archivo para compartir nativo:", downloadErr);
+        } finally {
+          await this.loadingService.dismiss();
+        }
+      }
+
+      // 2.3 Si se tiene el URI del archivo, compartir mediante @capacitor/share
+      if (nativeFileUri) {
+        try {
+          await Share.share({
+            title,
+            text,
+            files: [nativeFileUri],
+            dialogTitle: "Compartir imagen",
+          });
+          return;
+        } catch (shareErr: any) {
+          if (
+            shareErr.message?.includes("canceled") ||
+            shareErr.message?.includes("cancelled") ||
+            shareErr.message?.includes("AbortError") ||
+            shareErr.name === "AbortError"
+          ) {
+            // Usuario canceló el menú nativo
+            return;
+          }
+          console.warn("[Share] Falló Share.share nativo con archivo, probando alternativa:", shareErr);
+        }
+      }
+    }
+
+    // 3. Si es navegador web o falló el plugin nativo, intentar Web Share API
+    if (navigator.share) {
+      try {
+        let sharedAsFile = false;
+
+        if (corsSafeUrl) {
+          try {
+            const response = await fetch(corsSafeUrl);
+            if (response.ok) {
+              const blob = await response.blob();
+              const fileName = photo.file_name || `ecos_foto_${Date.now()}.jpg`;
+              const file = new File([blob], fileName, { type: blob.type || "image/jpeg" });
+
+              if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                  files: [file],
+                  title,
+                  text,
+                });
+                sharedAsFile = true;
+              }
+            }
+          } catch (fileError) {
+            console.warn("[Share] No se pudo adjuntar archivo binario en Web Share:", fileError);
+          }
+        }
+
+        if (!sharedAsFile) {
+          await navigator.share({
+            title,
+            text,
+            url: photoUrl.startsWith("http") ? photoUrl : undefined,
+          });
+        }
+
+        return;
+      } catch (err: any) {
+        if (err.name === "AbortError") {
+          return;
+        }
+        console.warn("[Share] Web Share API falló o no está soportada:", err);
+      }
+    }
+
+    // 4. Diálogo de respaldo con opciones directas para navegadores de escritorio
+    await this.fallbackShareDialog(photo, photoUrl, text);
+  }
+
+  /**
+   * Diálogo de respaldo para navegadores de escritorio o entornos sin Web Share API
+   */
+  private async fallbackShareDialog(photo: UserPhoto, url: string, text: string) {
+    const alert = await this.alertCtrl.create({
+      header: "Compartir imagen",
+      subHeader: "Selecciona una aplicación para compartir:",
       buttons: [
         {
-          text: "Editar Datos",
-          icon: "pencil",
+          text: "WhatsApp",
           handler: () => {
-            setTimeout(() => {
-              this.openEditModal(photo);
-            }, 300);
+            const shareText = encodeURIComponent(`${text} ${url}`);
+            window.open(`https://api.whatsapp.com/send?text=${shareText}`, "_blank");
           },
         },
         {
-          text: "Eliminar Foto",
-          role: "destructive",
-          icon: "trash",
-          handler: () => this.confirmDeletePhoto(photo),
+          text: "Facebook",
+          handler: () => {
+            const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}&quote=${encodeURIComponent(text)}`;
+            window.open(fbUrl, "_blank");
+          },
         },
-        { text: "Cancelar", icon: "close", role: "cancel" },
+        {
+          text: "Descargar Imagen",
+          handler: () => {
+            if (url) {
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = photo.file_name || "foto_ecos.jpg";
+              a.target = "_blank";
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              this.toastService.success("Descargando imagen...");
+            }
+          },
+        },
+        {
+          text: "Copiar Enlace",
+          handler: async () => {
+            if (url) {
+              await navigator.clipboard.writeText(url);
+              await this.toastService.success("Enlace de la foto copiado al portapapeles.");
+            }
+          },
+        },
+        {
+          text: "Cancelar",
+          role: "cancel",
+        },
       ],
     });
-    await actionSheet.present();
+    await alert.present();
   }
 
   public async openEditModal(photo: UserPhoto) {

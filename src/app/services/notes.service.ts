@@ -4,6 +4,7 @@ import { Observable, from, map, switchMap, catchError, of, retry } from 'rxjs';
 import { Preferences } from '@capacitor/preferences';
 import { StorageService } from './storage.service';
 import { NetworkService } from './network.service';
+import { normalizeServerBaseUrl } from './url.helper';
 
 export interface Category {
   id: number | string;
@@ -44,17 +45,17 @@ export class NotesService {
     }),
   };
 
-  // Genera el observable de la URL base dinámicamente
+  // Genera el observable de la URL base dinámicamente de forma saneada
   private getBaseUrl(): Observable<string> {
     return from(Preferences.get({ key: 'serverConfig' })).pipe(
       map((res) => {
         if (res.value) {
-          const config = JSON.parse(res.value);
-          const ip = config.ip || 'localhost';
-          const port = '80';
-          return `http://${ip}:${port}/ecos-ionic`;
+          try {
+            const config = JSON.parse(res.value);
+            return normalizeServerBaseUrl(config.ip, config.port);
+          } catch (_) {}
         }
-        return 'http://localhost/ecos-ionic';
+        return normalizeServerBaseUrl();
       })
     );
   }

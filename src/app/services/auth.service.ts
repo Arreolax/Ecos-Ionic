@@ -1,6 +1,7 @@
 import { Injectable, signal } from "@angular/core";
 import axios from "axios";
 import { Preferences } from "@capacitor/preferences";
+import { normalizeServerBaseUrl } from "./url.helper";
 
 /** Tiempo máximo de espera por petición HTTP (ms) */
 const AXIOS_TIMEOUT_MS = 10_000;
@@ -33,18 +34,16 @@ export class AuthService {
     this.initialLoadPromise = this.loadStoredUser();
   }
 
-  // Genera la URL dinámica en base a la IP configurada
+  // Genera la URL dinámica en base a la IP configurada de forma saneada
   private async getBaseUrl(): Promise<string> {
     const { value } = await Preferences.get({ key: "serverConfig" });
     if (value) {
-      const config = JSON.parse(value);
-      const ip = config.ip || "localhost";
-      const port = "80";
-      // Construye la URL uniendo IP y puerto
-      return `http://${ip}:${port}/ecos-ionic`;
+      try {
+        const config = JSON.parse(value);
+        return normalizeServerBaseUrl(config.ip, config.port);
+      } catch (_) {}
     }
-    // Fallback de seguridad
-    return "http://localhost/ecos-ionic";
+    return normalizeServerBaseUrl();
   }
 
   async loadStoredUser(): Promise<void> {
